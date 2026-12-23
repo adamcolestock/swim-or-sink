@@ -334,7 +334,7 @@ const SOS=(()=>{
     const end=y+14,len=end+20,first=22,off=Math.max(0,g.t-3)*15,at=first-off<-len?h-(off-first-len)%(len+h):first-off; /* the title waits a moment, then it all scrolls round and round */
     plate(top,h,216);x.save();x.beginPath();x.rect(8,top+3,216,h-6);x.clip();
     const put=(t,cx,yy,size,c)=>{const v=S(top+at+yy);if(v>top-size-8&&v<top+h)text(t,cx,v,size,c)};
-    put("A game designed by",CX,0,11,"#23324a");put("adam colestock",CX,15,20,"#d3203a");
+    put("a game by",CX,0,22,"#d3203a");put("adam colestock",CX,26,12,"#23324a");
     for(const [job,who,yy] of rows){if(!who){put(job,CX,yy,12,"#b3122a");continue}
       const a=wide(job,10),b=wide(who,10);put(job,L+a/2,yy,10,"#23324a");put(who,R0-b/2,yy,10,"#1f5c3a");
       x.fillStyle="#7c8794";for(let q=Math.ceil((L+a+3)/4)*4;q<R0-b-3;q+=4)x.fillRect(q,S(top+at+yy+9.5),1,1)}
