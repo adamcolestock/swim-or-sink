@@ -62,13 +62,16 @@ const SOS=(()=>{
   function out(){if(!master){master=ac.createGain();master.gain.value=level();master.connect(ac.destination)}return master}
   function setVol(v,m){vol=Math.max(1,Math.min(5,v));mute=m;if(master)master.gain.setTargetAtTime(level(),ac.currentTime,.015);try{localStorage.setItem("games12.vol",JSON.stringify({vol,mute}))}catch(e){}if(!mute&&g&&g.state!=="over")tone(880,880,.05)}
   const louder=d=>mute?setVol(vol,false):vol+d<1?setVol(1,true):setVol(vol+d,false);
-  function speaker(){
-    sharp(()=>y2.clearRect(3,3,58,19)); /* nothing written may cross the volume box */
-    x.fillStyle="#23324a";x.fillRect(3,3,58,19);x.fillStyle="#fdf0cc";x.fillRect(5,5,54,15);x.fillStyle="#23324a";
-    x.fillRect(8,10,3,5);for(let k=0;k<4;k++)x.fillRect(11+k,9-k,1,7+2*k);
-    if(mute){x.fillStyle="#d3203a";for(let k=0;k<7;k++){x.fillRect(17+k,9+k,1,1);x.fillRect(23-k,9+k,1,1)}}
-    for(let k=0;k<5;k++){x.fillStyle=!mute&&k<vol?"#1f5c3a":"#c9d6e6";const h=4+k*2;x.fillRect(26+k*6,18-h,4,h)}
-  }
+  /* smooth, on the sharp layer, so nothing written can cross it. The sound waves and bars follow the volume */
+  function speaker(){sharp(()=>{
+    const c=y2,INK="#23324a",box=(a,b,w,h,r,k)=>{c.beginPath();c.roundRect(a,b,w,h,r);c.fillStyle=k;c.fill()};
+    box(3,3,58,19,4,INK);box(4.5,4.5,55,16,2.7,"#fdf0cc");
+    c.lineJoin=c.lineCap="round";c.fillStyle=c.strokeStyle=INK;c.lineWidth=1.2;
+    c.beginPath();c.moveTo(8.5,10.6);c.lineTo(11,10.6);c.lineTo(14.6,7.6);c.lineTo(14.6,17.4);c.lineTo(11,14.4);c.lineTo(8.5,14.4);c.closePath();c.fill();c.stroke();
+    if(mute){c.strokeStyle="#d3203a";c.lineWidth=1.5;c.beginPath();c.moveTo(18,10.3);c.lineTo(22.4,14.7);c.moveTo(22.4,10.3);c.lineTo(18,14.7);c.stroke()}
+    else{c.lineWidth=1.3;for(const r of vol>2?[3,5.8]:[3]){c.beginPath();c.arc(15.4,12.5,r,-.85,.85);c.stroke()}}
+    for(let k=0;k<5;k++){const h=4+k*2;box(27+k*6,18-h,4,h,1.3,!mute&&k<vol?"#1f5c3a":"#c9d6e6")}
+  })}
   const volClick=q=>{if(q.x<3||q.x>62||q.y<2||q.y>23)return false;if(q.x<25)setVol(vol,!mute);else setVol(1+Math.floor((q.x-25)/6),false);return true};const keys=new Set();let aim=null;
   const DIR={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]};
   function tone(f,to,len,type="square",at=0){try{ac=ac||new AudioContext();ac.resume();const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+at;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+len);v.gain.setValueAtTime(.09,t);v.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(v).connect(out());o.start(t);o.stop(t+len)}catch(e){}}
