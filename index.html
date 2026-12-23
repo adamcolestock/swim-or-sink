@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Swim or Sink</title>
+<meta name="description" content="A retro swan game. Keep swimming, dodge the other swans, and stay afloat as the pond shrinks.">
+<meta name="theme-color" content="#d3e6dd">
+<style>
+:root{color-scheme:light;--frost:#d3e6dd;--ink:#14302a;--pine:#1f5c3a;--holly:#b3122a;--gold:#f0b93a}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--frost);color:var(--ink);font:1rem/1.4 "Avenir Next","Nunito Sans","Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+[hidden]{display:none!important}
+#arcade{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;gap:.4rem;padding:max(.6rem,env(safe-area-inset-top)) .6rem max(.5rem,env(safe-area-inset-bottom))}
+.abar{display:none}
+.stage{position:relative;flex:1;min-height:0;width:100%;display:grid;place-items:center}
+.stage canvas{display:block;aspect-ratio:232/224;height:100%;max-width:100%;object-fit:contain;image-rendering:pixelated;touch-action:none;border:6px solid var(--pine);border-radius:8px;background:#5aa9d6}
+.over{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.stage #aHi{position:absolute;pointer-events:none;border:0;border-radius:0;background:none;height:auto;max-width:none;aspect-ratio:auto;image-rendering:auto}
+.stage{container-type:size}
+.stage #aCv{height:auto;max-width:none;width:min(100cqw,calc(100cqh*232/224))}
+.help{margin:0;font-size:.95rem;text-align:center;font-weight:600}
+.help.touch{display:none}
+@media (pointer:coarse){.help.keys{display:none}.help.touch{display:block}}
+@media (max-height:420px){.help{display:none}}
+</style>
+</head>
+<body>
+<div id="arcade" role="application" aria-label="Swim or Sink">
+  <div class="abar"><strong class="who"></strong><button id="aQuit">Quit</button></div>
+  <div class="stage"><canvas id="aCv" width="464" height="448"></canvas><canvas id="aHi" aria-hidden="true"></canvas><div class="over" hidden><h2 id="aMsg"></h2><p class="num" id="aFinal"></p><div class="acts"><button id="aSave">Restart</button><button id="aAgain">Play again</button></div></div></div>
+  <p class="help keys">Swim with the arrow keys, a controller, or by dragging on the pond. Press M to mute.</p>
+  <p class="help touch">Touch and drag on the pond to swim.</p>
+</div>
+<script>
+let ac=null; /* shared sound */
+const SOS=(()=>{
+  const W=232,H=224,CX=116,CY=114,R=100,SX=116,SY=134,EVERY=8,SIZES=[100,96,92,88,85,82,78,75,72,69,66,64,61,59,56,54,52,50],FASTER=1.035,HURRY=.006, /* pond radius for each part of the song: 4% smaller each time, down to half. After the first time through, each part plays FASTER than the last. Swans get HURRY faster each second (.006 is 6% every 10 seconds) */
+  cv=document.querySelector("#aCv"),x=cv.getContext("2d"),el=q=>document.querySelector(q);
+  /* drawn at two pixels per unit: the pond is 232 by 224 units, the picture 464 by 448 pixels */
+  const S=v=>Math.round(v*2)/2,pal={K:"#23324a",W:"#ffffff",G:"#dbe5f1",D:"#b3c3d9",O:"#f59a2e",o:"#d9701a",R:"#e0283f",r:"#a9182f"};
+  const BODY=["......................KK........", "....................KKWWKK......", "...................KWWWWWWK.....", "..................KWWWWWWWKK....", "..................KWWWWKWWWOKK..", ".................KWWWWWKWWOOOOK.", ".................KWWWWWWWWoooK..", ".................KGGWWWWWKKKK...", ".................KGGWWWKK.......", ".................KGGWWWK........", "...KKK............KGWWWK........", "..KWWWK....KKKKKK.KGWWWK........", "..KWWWWKKKKWWWWWWKKGWWWK........", "..KWWWWWWWWWWWWWWWWWWWWK........", "..KWWWWWWWWWWWWWWWWWWWWK........", "..KWWWWDGWWWWWWWWWWWWWWK........", "..KWWWWDDGGWWWWWGGDWWWWK........", "...KWWWWDDGGGGGGGDWWWWWK........", "...KWWWWWDDDDDDDDWWWWWWK........", "....KWWWWWWWWWWWWWWWWWWK........", "....KWWWWWWWWWWWWWWWWWK.........", ".....KGGGGGGGGGGGGGGGGK.........", "......KGGGGGGGGGGGGGGK..........", ".......KKDDDDDDDDDDDK...........", ".........KKKKKKKKKKK............"];
+  const SANTA=["................................", "...............KKKKKKK..........", "..............KrRRRRRRK.........", "...........KKKrrRRRRRRRKK.......", "..........KWWWKKRRRRRRRRRK......", ".........KWWWWWKKRRRRRRRRK......", ".........KWWWWWK.KRRRRRRRRKK....", "..........KWWWK.KWWWWWWWWWWWK...", "...........KKK..KWWWWWWWWWWWK...", "................KGGGGGGGGGGK....", ".................KKWWWWKWWWOKK..", ".................KWWWWWKWWOOOOK.", ".................KWWWWWWWWoooK..", ".................KGGWWWWWKKKK...", ".................KGGWWWKK.......", ".................KGGWWWK........", "...KKK............KGWWWK........", "..KWWWK....KKKKKK.KGWWWK........", "..KWWWWKKKKWWWWWWKKGWWWK........", "..KWWWWWWWWWWWWWWWWWWWWK........", "..KWWWWWWWWWWWWWWWWWWWWK........", "..KWWWWDGWWWWWWWWWWWWWWK........", "..KWWWWDDGGWWWWWGGDWWWWK........", "...KWWWWDDGGGGGGGDWWWWWK........", "...KWWWWWDDDDDDDDWWWWWWK........", "....KWWWWWWWWWWWWWWWWWWK........", "....KWWWWWWWWWWWWWWWWWK.........", ".....KGGGGGGGGGGGGGGGGK.........", "......KGGGGGGGGGGGGGGK..........", ".......KKDDDDDDDDDDDK...........", ".........KKKKKKKKKKK............"];
+  const EASY=165,BPM=190; /* song speed in beats a minute: EASY for the opening screen, the sing-along and the first time through; BPM from the second time on, getting faster */
+  const sprite=rows=>{const c=document.createElement("canvas");c.width=32;c.height=rows.length;const q=c.getContext("2d");rows.forEach((l,j)=>[...l].forEach((ch,i)=>{if(ch!=="."){q.fillStyle=pal[ch];q.fillRect(i,j,1,1)}}));return c};
+  const ME=sprite(SANTA),HATS=sprite(SANTA.slice(2,10)),SW=sprite(BODY),red=o=>{const c=document.createElement("canvas");c.width=o.width;c.height=o.height;const q=c.getContext("2d");q.drawImage(o,0,0);q.globalCompositeOperation="source-in";q.fillStyle="#d3203a";q.fillRect(0,0,c.width,c.height);return c},MEX=red(ME),SWX=red(SW);
+  /* chunky text: draw small, then keep only solid pixels */
+  const tc=new Map();
+  const text=(...a)=>textOn(x,...a);
+  function textOn(to,str,cx,y,size,color){
+    const k=str+size+color;let c=tc.get(k);
+    if(!c){c=document.createElement("canvas");let q=c.getContext("2d");const f="900 "+size*2+"px Menlo,Consolas,'DejaVu Sans Mono',monospace";q.font=f;c.width=Math.ceil(q.measureText(str).width)+8;c.height=size*2+12;q=c.getContext("2d");q.font=f;q.textBaseline="top";q.fillStyle=color;q.fillText(str,4,4);
+      const d=q.getImageData(0,0,c.width,c.height);for(let i=3;i<d.data.length;i+=4)d.data[i]=d.data[i]>105?255:0;q.putImageData(d,0,0);tc.set(k,c)}
+    to.drawImage(c,S(cx-c.width/4),y,c.width/2,c.height/2);
+  }
+  const plate=(y,h,w=220)=>{x.fillStyle="#23324a";x.fillRect(Math.round((W-w)/2)-2,y-2,w+4,h+4);x.fillStyle="#fdf0cc";x.fillRect(Math.round((W-w)/2),y,w,h);x.fillStyle="#e3cf95";const L=Math.round((W-w)/2)+1.5;for(const q of [[L,y+1.5,w-3,.5],[L,y+h-2,w-3,.5],[L,y+1.5,.5,h-3],[L+w-3.5,y+1.5,.5,h-3]])x.fillRect(...q)};
+  let g=null,raf=0,last=0,onSave=null;
+  /* best time, kept on this device */
+  let record=0;try{record=+localStorage.getItem("swimorsink.best")||0}catch(e){}
+  /* volume 0 to 5, shared by the music and the sound effects, and remembered */
+  let vol=4,mute=false,master=null;try{const v=JSON.parse(localStorage.getItem("games12.vol"));if(v){vol=Math.max(1,Math.min(5,v.vol|0));mute=!!v.mute}}catch(e){}
+  const level=()=>mute?0:(vol/4)**1.7;
+  function out(){if(!master){master=ac.createGain();master.gain.value=level();master.connect(ac.destination)}return master}
+  function setVol(v,m){vol=Math.max(1,Math.min(5,v));mute=m;if(master)master.gain.setTargetAtTime(level(),ac.currentTime,.015);try{localStorage.setItem("games12.vol",JSON.stringify({vol,mute}))}catch(e){}if(!mute&&g&&g.state!=="over")tone(880,880,.05)}
+  const louder=d=>mute?setVol(vol,false):vol+d<1?setVol(1,true):setVol(vol+d,false);
+  function speaker(){
+    x.fillStyle="#23324a";x.fillRect(3,3,58,19);x.fillStyle="#fdf0cc";x.fillRect(5,5,54,15);x.fillStyle="#23324a";
+    x.fillRect(8,10,3,5);for(let k=0;k<4;k++)x.fillRect(11+k,9-k,1,7+2*k);
+    if(mute){x.fillStyle="#d3203a";for(let k=0;k<7;k++){x.fillRect(17+k,9+k,1,1);x.fillRect(23-k,9+k,1,1)}}
+    for(let k=0;k<5;k++){x.fillStyle=!mute&&k<vol?"#1f5c3a":"#c9d6e6";const h=4+k*2;x.fillRect(26+k*6,18-h,4,h)}
+  }
+  const volClick=q=>{if(q.x<3||q.x>62||q.y<2||q.y>23)return false;if(q.x<25)setVol(vol,!mute);else setVol(1+Math.floor((q.x-25)/6),false);return true};const keys=new Set();let aim=null;
+  const DIR={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]};
+  function tone(f,to,len,type="square",at=0){try{ac=ac||new AudioContext();ac.resume();const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+at;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+len);v.gain.setValueAtTime(.09,t);v.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(v).connect(out());o.start(t);o.stop(t+len)}catch(e){}}
+  /* a short burst of noise, for the thud */
+  function thud(){if(!ac)return;try{const n=ac.sampleRate*.18,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**2;const q=ac.createBufferSource(),v=ac.createGain();q.buffer=b;v.gain.value=.35;q.connect(v).connect(out());q.start()}catch(e){}}
+  /* swans wander: each has a heading that drifts, and turns back at the shore */
+  const swim=(sx,sy,h,i)=>({x:sx,y:sy,h,v:(20+Math.random()*12)*(1+.03*i),f:.5+Math.random()*.7,ph:Math.random()*6.283,bias:(Math.random()-.5)*.9,face:Math.cos(h)>0?1:-1});
+  function flock(){
+    const a=[];while(a.length<3){let u,d,k=0,sx,sy;do{u=Math.random()*6.283;d=Math.sqrt(Math.random())*(R-20);sx=CX+Math.cos(u)*d;sy=CY+Math.sin(u)*d}while(++k<80&&(Math.hypot(sx-SX,sy-SY)<55||a.some(o=>Math.hypot(o.x-sx,o.y-sy)<30)));a.push(swim(sx,sy,Math.atan2(sy-SY,sx-SX),0))}
+    return a;
+  }
+  /* a new swan waddles in over the snow from a corner, never the one nearest you */
+  function arrive(){
+    const c=[[-10,37,50,49],[W+10,34,182,49],[-10,H+4,50,180],[W+10,H+4,182,180]].sort((a,b)=>Math.hypot(b[2]-g.x,b[3]-g.y)-Math.hypot(a[2]-g.x,a[3]-g.y)),q=c[Math.floor(Math.random()*3)];
+    const o=swim(q[0],q[1],Math.atan2(q[3]-q[1],q[2]-q[0]),g.swans.length-3);o.walk=true;o.tx=q[2];o.ty=q[3];g.swans.push(o);tone(520,430,.09,"square");tone(520,430,.09,"square",.13);
+  }
+  function waddle(o,dt){
+    const e=(g.r-8)*.707;o.tx=CX+Math.sign(o.tx-CX)*e;o.ty=CY+Math.sign(o.ty-CY)*e; /* the shore moves as the pond shrinks */
+    const d=Math.hypot(o.tx-o.x,o.ty-o.y);
+    if(d>2){const m=Math.min(d,32*dt);o.x+=(o.tx-o.x)/d*m;o.y+=(o.ty-o.y)/d*m;return}
+    if(Math.hypot(g.x-o.x,g.y-o.y)<30)return; /* waits politely if you are in the way */
+    o.walk=false;tone(900,200,.15,"triangle");for(let i=0;i<9;i++)g.bits.push({x:o.x-9+i*2.2,y:o.y+2,up:14+Math.random()*26,t:.45});
+  }
+  function wander(o,dt){
+    let turn=o.bias+1.5*Math.sin(g.clock*o.f+o.ph);
+    const steer=want=>{const d=Math.atan2(Math.sin(want-o.h),Math.cos(want-o.h));turn=Math.sign(d)*3.4*Math.min(1,Math.abs(d)*2)};
+    if((g.state!=="play"||g.time<1.5)&&g.state!=="over"&&Math.hypot(o.x-SX,o.y-SY)<44)steer(Math.atan2(o.y-SY,o.x-SX));
+    else if(Math.hypot(o.x-CX,o.y-CY)>g.r-24)steer(Math.atan2(CY-o.y,CX-o.x)+(o.bias>0?.7:-.7));
+    const v=o.v*Math.min(1.7,1+HURRY*g.time);o.h+=turn*dt;o.x+=Math.cos(o.h)*v*dt;o.y+=Math.sin(o.h)*v*dt*.85;
+    const d=Math.hypot(o.x-CX,o.y-CY),m=g.r-9;if(d>m){o.x=CX+(o.x-CX)*m/d;o.y=CY+(o.y-CY)*m/d}
+    const c=Math.cos(o.h);if(Math.abs(c)>.2)o.face=c>0?1:-1;
+  }
+  const speed=()=>g.round<3?EASY:BPM*Math.min(1.6,FASTER**(g.round-3)),songTime=()=>music.beats(g.round%3)*60/speed();
+  /* each part of the song (lines 1-2, 3-4, then 5-7) is one round; when it ends the pond snaps smaller and the song carries on, faster */
+  function round(n){g.round=n;music.play(speed(),false,n%3);g.ends=g.time+songTime();const next=SIZES[Math.min(n,SIZES.length-1)];
+    if(next<g.r){g.from=g.r;g.to=next;g.snap=0;thud();tone(520,90,.22,"square");tone(1400,500,.09,"triangle",.03);
+      for(let k=0;k<44;k++){const a=k/44*6.283;g.bits.push({x:CX+Math.cos(a)*(g.r-3),y:CY+Math.sin(a)*(g.r-3),up:8+Math.random()*16,t:.25+Math.random()*.35})}}}
+  function start(again){g={round:0,ends:0,snap:1,from:R,to:R,time:0,next:EVERY,clock:0,bits:[],hit:null,sp:party(),swans:flock(),sinkTime:2.5,r:R,x:SX,y:SY,vx:0,vy:0,sink:0,face:1,state:again?"play":"title",t:.9,menu:0,lap:false,lastBeat:-99};el(".over").hidden=true;keys.clear();aim=null;if(again)round(0);else music.play()}
+  /* background music: "A Day in the Park", words and melody by Adam. A waltz with a square-wave tune, oom-pah-pah chords and a bird in the gaps */
+  const music=(()=>{
+    const LINES=[ /* note, beats. A dash is a rest */
+      "C4 .5 D4 .5 G4 2 D4 .5 D4 .5 E4 2 C4 .5 C4 .5 D4 2 - 3",       /* What a beautiful day in the park, */
+      "- .5 C4 .5 E4 1 - 1 C4 .5 B3 .5 D4 2 B3 .5 B3 .5 C4 2 - 1",    /* I think I will go for a swim. */
+      "D4 1 E4 1 F4 1 A4 2 E4 1 F4 2 D4 .5 D4 .5 E4 2 - 3",         /* The water feels so nice on my feet, */
+      "C4 .5 D4 .5 E4 2 C4 1 D4 2 B3 .5 A3 .5 C4 2 - 3",              /* and the air so warm on my skin. */
+      "E4 1 A4 2 G4 1 A4 2 F4 1 G4 2 - 1",                            /* The sun shines up above, */
+      "C4 1 D4 1 E4 1 F4 3 E4 2 C4 1 D4 2 - 3",                       /* and all my friends that I love */
+      "C4 1 E4 3 G4 2 A4 .5 B4 .5 C5 2 - 3"],                         /* have joined me for a swim. */
+    bars="C Am G G C G C C F Dm C C C G C C F F C C F C G G C G C C".split(" "),
+    chord={C:[48,52,55,60],Am:[45,52,57,60],G:[43,50,55,59],F:[41,53,57,60],Dm:[50,53,57,62]},semi={C:0,D:2,E:4,F:5,G:7,A:9,B:11},
+    hz=m=>440*2**((m-69)/12),ev=[],starts=[];
+    let b=0;for(const L of LINES){starts.push(b);const q=L.split(" ");for(let k=0;k<q.length;k+=2){const l=+q[k+1];if(q[k]!=="-")ev.push({b,f:hz(12*(+q[k][1]+2)+semi[q[k][0]]),l:l*.92,k:0});b+=l}}
+    const total=b,cuts=[0,starts[2],starts[4],total]; /* the pond snaps after lines 2, 4 and 7 */
+    bars.forEach((c,n)=>{const t=chord[c],a=1+n*3;ev.push({b:a%total,f:hz(t[0]),l:.95,k:1});for(const d of [1,2]){t.slice(1).forEach(m=>ev.push({b:(a+d)%total,f:hz(m),l:.34,k:3}));ev.push({b:(a+d)%total,l:.1,k:2})}});
+    [starts[1]-1.6,starts[2]-1.6,starts[4]-1.6,starts[6]-1.6,total-1.6].forEach(a=>ev.push({b:a,l:.25,k:4},{b:a+.42,l:.25,k:4}));
+    ev.sort((p,q)=>p.b-q.b);
+    /* sing-along: two bars of oom-pah-pah to count in, then the whole song, round and round */
+    const COUNT=5,sv=ev.slice();for(const a of [-5,-2,82]){if(a<0)sv.push({b:a,f:hz(48),l:.95,k:1});for(const d of [1,2])if(a+d>0?a===82&&d===2:a+d<0){[52,55,60].forEach(m=>sv.push({b:a+d,f:hz(m),l:.34,k:3}));sv.push({b:a+d,l:.1,k:2})}}
+    sv.sort((p,q)=>p.b-q.b);
+    let bus=null,h=0,i=0,at=0,hiss=null,bpm=BPM,loop=true,stopAt=ev.length,endBeat=total,list=ev,marks=[];
+    function note(e,t,sec){const v=ac.createGain();v.connect(bus);let o;
+      if(e.k===2){o=ac.createBufferSource();o.buffer=hiss;v.gain.value=.035;o.connect(v);o.start(t);return}
+      o=ac.createOscillator();o.type=["square","triangle","","triangle","sine"][e.k];const len=Math.max(.05,e.l*sec),g0=[.05,.17,0,.045,.03][e.k];
+      if(e.k===4){o.frequency.setValueAtTime(2300,t);o.frequency.linearRampToValueAtTime(3300,t+len*.5);o.frequency.linearRampToValueAtTime(2600,t+len)}else o.frequency.value=e.f;
+      v.gain.setValueAtTime(.0001,t);v.gain.linearRampToValueAtTime(g0,t+.008);v.gain.setValueAtTime(g0,t+len*.55);v.gain.linearRampToValueAtTime(.0001,t+len);o.connect(v);o.start(t);o.stop(t+len+.02)}
+    function tick(){if(!bus||ac.state!=="running")return;if(at<ac.currentTime)at=ac.currentTime+.05;
+      while(at<ac.currentTime+.25){const e=list[i],sec=60/bpm;note(e,at,sec);marks.push([at,e.b]);if(marks.length>60)marks.splice(0,20);i++;const nb=i<stopAt?list[i].b:endBeat;at+=(nb-e.b)*sec;if(i>=stopAt){if(loop)i=0;else{clearInterval(h);h=0;return}}}}
+    function stop(){clearInterval(h);h=0;if(bus){const q=bus;q.gain.setValueAtTime(0,ac.currentTime);bus=null;setTimeout(()=>q.disconnect(),400)}}
+    function play(speed=EASY,again=true,part=0,sing=false){stop();bpm=speed;marks=[];list=sing?sv:ev;loop=again;const from=ev.findIndex(e=>e.b>=cuts[part]),to=ev.findIndex(e=>e.b>=cuts[part+1]);stopAt=again||to<0?ev.length:to;endBeat=again?total:cuts[part+1];try{ac=ac||new AudioContext();ac.resume();if(!hiss){hiss=ac.createBuffer(1,ac.sampleRate*.04,ac.sampleRate);const d=hiss.getChannelData(0);for(let k=0;k<d.length;k++)d[k]=(Math.random()*2-1)*(1-k/d.length)}bus=ac.createGain();bus.connect(out());i=from;at=ac.currentTime+.05+(ev[from].b-cuts[part])*60/bpm;if(sing){i=0;stopAt=sv.length;endBeat=total+1;at=ac.currentTime+.9}h=setInterval(tick,60)}catch(e){}}
+    /* where the song is right now, in beats, by the sound itself */
+    function beat(){if(!marks.length||!ac)return -COUNT;const now=ac.currentTime;let m=marks[0];for(const q of marks)if(q[0]<=now)m=q;return m[1]+Math.max(-1,(now-m[0])*bpm/60)}
+    return{play,stop,beat,starts,LINES,bars,total,ev,cuts,beats:n=>cuts[n+1]-cuts[n]};
+  })();
+  /* one bonk or one sinking ends the turn; the scene keeps playing behind the score */
+  function lose(why,o){
+    g.state="over";g.why=why;g.t=0;g.shown=false;g.score=Math.max(.1,Math.round(g.time*10)/10);music.stop();g.hit=o||null;keys.clear();
+    if(o){g.face=o.x>=g.x?1:-1;o.face=-g.face;o.hit=true;const mx=(g.x+o.x)/2,my=(g.y+o.y)/2;g.x=mx-g.face*9*SMALL;o.x=mx+g.face*9*SMALL;g.y=my;o.y=my-1;
+      g.bits=[];
+      rumble();tone(180,50,.22,"square");thud();tone(430,300,.18,"sawtooth",.16);tone(390,240,.3,"sawtooth",.38);[900,1100,900,1100].forEach((f,i)=>tone(f,f*1.2,.1,"sine",.75+i*.13))}
+    else{tone(300,60,.8,"sine");tone(140,90,.12,"sine",.8);tone(180,110,.12,"sine",.95)}
+  }
+  function step(dt){
+    g.clock+=dt;if(g.state==="sing"){g.t+=dt;return}
+    for(const o of g.swans)if(!o.hit){if(!o.walk)wander(o,dt);else if(g.state!=="over")waddle(o,dt)}
+    if(g.state==="title")mingle(dt);
+    if(g.state==="title"&&!g.stamped&&g.clock>=STAMP){g.stamped=true;tone(150,40,.25,"square");thud()}
+    if(g.state==="over"){
+      g.t+=dt;
+      if(!g.hit&&Math.random()<dt*5)g.bits.push({x:g.x-6+Math.random()*12,y:g.y+3,up:10,t:.9});
+      if(g.t>1.4&&!g.shown){g.shown=true;reveal()}
+    }
+    g.bits=g.bits.filter(b=>(b.t-=dt)>0);for(const b of g.bits)b.y-=b.up*dt;
+    if(g.state!=="play")return;
+    g.time+=dt;if(g.time>=g.ends)round(g.round+1);if(g.snap<1){g.snap=Math.min(1,g.snap+dt/.28);g.r=g.from+(g.to-g.from)*(1-(1-g.snap)**3)}if(g.time>=g.next){g.next+=EVERY;arrive()}
+    let ix=0,iy=0;for(const k of keys){ix+=DIR[k][0];iy+=DIR[k][1]}
+    if(!ix&&!iy&&(pad.x||pad.y)){ix=pad.x;iy=pad.y}
+    if(aim&&!ix&&!iy){const dx=aim.x-g.x,dy=aim.y-g.y;if(Math.hypot(dx,dy)>5){ix=dx;iy=dy}}
+    const m=Math.hypot(ix,iy);if(m){ix/=m;iy/=m}
+    const top=62,ease=Math.min(1,dt*(m?7:3.2));g.vx+=(ix*top-g.vx)*ease;g.vy+=(iy*top-g.vy)*ease;
+    const ox=g.x,oy=g.y;g.x+=g.vx*dt;g.y+=g.vy*dt;
+    const d=Math.hypot(g.x-CX,g.y-CY),lim=g.r-9;if(d>lim){g.x=CX+(g.x-CX)*lim/d;g.y=CY+(g.y-CY)*lim/d}
+    const sp=Math.hypot(g.x-ox,g.y-oy)/dt;if(Math.abs(g.vx)>6)g.face=g.vx>0?1:-1;
+    const was=g.sink;g.sink=Math.max(0,g.sink+(sp>18?-dt*.75:dt/g.sinkTime));
+    if(g.sink>was&&Math.random()<dt*14)g.bits.push({x:g.x-6+Math.random()*12,y:g.y+2,up:16,t:.6});
+    if(g.sink>=1)return lose("SUNK!");
+    const o=g.swans.find(o=>!o.walk&&Math.abs(o.x-g.x)<11*SMALL&&Math.abs(o.y-g.y)<8*SMALL);if(o)lose("BONK!",o);
+  }
+  function reveal(){const v=el(".over");g.newBest=g.score>record;if(g.newBest){record=g.score;try{localStorage.setItem("swimorsink.best",record)}catch(e){}}
+    el("#aMsg").textContent="Seconds afloat";el("#aFinal").textContent=g.score.toFixed(1);
+    el("#aSave").textContent=onSave?"Save time":"Restart";el("#aAgain").textContent="Play again";v.hidden=false;el("#aSave").focus({preventScroll:true})}
+  /* y is the waterline; a sinking swan slides down behind it */
+  /* SMALL = how big the swans are drawn in the pond game (1 is full size); the bonk distances below go with it */
+  const SMALL=.8;let zoom=1;
+  const shrink=(px,py)=>{x.save();x.translate(px,py+5);x.scale(zoom,zoom);x.translate(-px,-py-5)};
+  function swan(im,px,py,face,sink=0){
+    const h=im.height,d=Math.round(sink*h),show=h-d;px=S(px);py=S(py);shrink(px,py);
+    const w=9+S(Math.sin(g.clock*5+px)*1);x.fillStyle="#3f8fc0";x.fillRect(px-w+1,py+5.5,w*2-2,1);x.fillStyle="#d6eefa";x.fillRect(px-w,py+4.5,w*2,.5);x.fillRect(px-w-1.5,py+5,3,.5);x.fillRect(px+w-1.5,py+5,3,.5);
+    if(show>0){x.save();x.translate(px,0);x.scale(face,1);x.drawImage(im,0,0,32,show,-8,py+5-show/2,16,show/2);x.restore()}
+    x.fillStyle="#a9dbf1";x.fillRect(px-w+3,py+6,w*2-7,.5);x.restore();
+  }
+  function walker(o){
+    const wx=S(o.x),still=Math.hypot(o.tx-o.x,o.ty-o.y)<=2,q=still?0:Math.floor(g.clock*7)%2,wy=S(o.y)+(q?-.5:0),f=o.face;shrink(wx,wy);
+    x.fillStyle="#c5d6e2";x.fillRect(wx-6,wy+8,12,1);
+    for(const [lx,up] of [[-3.5,q],[1,!q&&!still]]){const y0=wy+4.5,len=up?2:3.5;x.fillStyle="#23324a";x.fillRect(wx+lx*f-1,y0,2.5,len);x.fillRect(wx+lx*f-1+(f>0?0:-1.5),y0+len-.5,4,2);x.fillStyle="#f59a2e";x.fillRect(wx+lx*f-.5,y0,1.5,len);x.fillRect(wx+lx*f-.5+(f>0?0:-1.5),y0+len,3,1)}
+    x.save();x.translate(wx,0);x.scale(f,1);x.drawImage(SW,-8,wy+5-SW.height/2,16,SW.height/2);x.restore();x.restore();
+  }
+  const PINE=(()=>{const c=document.createElement("canvas");c.width=26;c.height=36;const q=c.getContext("2d"),put=(a,b,w,h,k)=>{q.fillStyle=k;q.fillRect(a,b,w,h)};
+    put(10,29,6,6,"#4d2f1c");put(11,29,3,5,"#8a5a3a");
+    for(const [top,n,w0,w1] of [[17,14,4,12],[9,13,3,10],[1,12,0,7]])for(let k=0;k<n;k++){const w=Math.round(w0+(w1-w0)*k/(n-1)),y=top+k;put(13-w-1,y,w*2+2,1,"#123a26");if(w){put(13-w,y,w*2,1,"#1f6b42");put(13-w,y,Math.max(1,Math.round(w*.7)),1,"#2f8a57");put(13+Math.round(w*.45),y,Math.max(1,w-Math.round(w*.45)),1,"#185536")}
+      if(k===n-1){put(13-w-1,y+1,w*2+2,1,"#123a26");for(let m=-w;m<w;m+=4)put(13+m,y+1,2,1,"#1f6b42")}}
+    [[12,1,2,2],[10,4,3,1],[8,8,4,2],[14,6,3,1],[6,16,5,2],[15,14,4,1],[4,26,6,2],[17,24,5,1],[12,20,3,1]].forEach(([a,b,w,h])=>put(a,b,w,h,"#fff"));return c})();
+  function tree(tx,ty){x.fillStyle="#d3e2ec";x.fillRect(tx-4.5,ty+14.5,10,1.5);x.drawImage(PINE,tx-6,ty-2.5,13,18)}
+  /* the snow and pond are redrawn only when the pond gets smaller */
+  const land=document.createElement("canvas");land.width=W*2;land.height=H*2;let drawn=0;
+  function shore(rad0){if(drawn===rad0)return;drawn=rad0;const q=land.getContext("2d"),X=CX*2,Y=CY*2;
+    const disc=(rad,c)=>{rad=Math.round(rad*2);q.fillStyle=c;for(let j=-rad;j<=rad;j++){const w=Math.round(Math.sqrt(rad*rad-j*j));q.fillRect(X-w,Y+j,w*2,1)}};
+    const dither=(rad,wide,c)=>{q.fillStyle=c;const a=(rad*2)**2,b=(rad*2+wide*2)**2,m=Math.ceil(rad*2+wide*2);for(let j=-m;j<=m;j++)for(let i=-m+((j+m)&1);i<=m;i+=2){const d=i*i+j*j;if(d>=a&&d<b)q.fillRect(X+i,Y+j,1,1)}};
+    q.fillStyle="#f3fafd";q.fillRect(0,0,W*2,H*2);for(let i=0;i<150;i++){q.fillStyle=i%3?"#dbe9f1":"#c9dce8";const a=(i*107)%(W*2),b=(i*179)%(H*2);q.fillRect(a,b,4+i%4,1);if(i%4===0)q.fillRect(a+1,b+1,3,1)}
+    disc(rad0+4,"#a9c5d5");disc(rad0+3,"#c3dbe7");dither(rad0+1.5,1.5,"#a5d5ec");disc(rad0+1.5,"#8fcbe8");disc(rad0-1,"#74bbe2");dither(rad0-3.5,2.5,"#5aa9d6");disc(rad0-3.5,"#5aa9d6");if(rad0>45){dither(rad0-34,5,"#519fce");disc(rad0-34,"#519fce")}}
+  function star(sx,sy,c){sx=S(sx);sy=S(sy);x.fillStyle=c;x.fillRect(sx-3,sy,6.5,.5);x.fillRect(sx,sy-3,.5,6.5);x.fillRect(sx-1,sy-.5,2.5,1.5);x.fillRect(sx-.5,sy-1,1.5,2.5);x.fillStyle="#fff";x.fillRect(sx-.5,sy-.5,1,1)}
+  /* splash: the song title, then a rubber stamp slams down over it */
+  const STAMP=2.8,JOIN=2,PX=116,PY=161,PW=84,PH=30; /* seconds to the stamp, seconds between arrivals, and the little pond */
+  const party=()=>({next:STAMP+.6,flock:Array.from({length:7},(_,i)=>{const a=i*.898;return{x:PX+Math.cos(a)*50,y:PY+Math.sin(a)*17,h:a+1.6,v:15+Math.random()*7,ph:Math.random()*6.283,f:.6+Math.random()*.6,face:1,hat:i===3}})});
+  /* every swan swims its own way and dodges the others, like the player does; after the stamp more keep walking in */
+  function mingle(dt){
+    const q=g.sp;
+    if(g.clock>=q.next&&q.flock.length<30){q.next+=JOIN;const k=q.flock.length%3,sx=k===0?-10:k===1?W+10:40+Math.random()*150,sy=k===2?212:134+Math.random()*50,a=Math.atan2((sy-PY)/PH,(sx-PX)/PW);
+      q.flock.push({x:sx,y:sy,tx:PX+Math.cos(a)*PW*.9,ty:PY+Math.sin(a)*PH*.9,walk:true,h:0,v:19+Math.random()*7,ph:Math.random()*6.283,f:.6+Math.random()*.6,face:sx<PX?1:-1})}
+    for(const o of q.flock){
+      if(o.walk){const dx=o.tx-o.x,dy=o.ty-o.y,d=Math.hypot(dx,dy);if(d<2){o.walk=false;o.h=Math.atan2(PY-o.y,PX-o.x)}else{o.x+=dx/d*30*dt;o.y+=dy/d*30*dt}continue}
+      const e=Math.hypot((o.x-PX)/PW,(o.y-PY)/PH),w=o.h+Math.sin(g.clock*o.f+o.ph)*.9;let ax=Math.cos(w),ay=Math.sin(w),near=0;
+      if(e>.72){const m=(e-.72)*9;ax+=(PX-o.x)/PW*m;ay+=(PY-o.y)/PH*m}
+      for(const b of q.flock)if(b!==o&&!b.walk){ /* look half a second ahead and veer away */
+        const ux=o.x-b.x+(Math.cos(o.h)*o.v-Math.cos(b.h)*b.v)*.5,uy=(o.y-b.y)*1.7+(Math.sin(o.h)*o.v-Math.sin(b.h)*b.v)*.5,u=Math.hypot(ux,uy)||.1;
+        if(u<34){const m=(1-u/34)*3.2;ax+=ux/u*m;ay+=uy/u*m;near=Math.max(near,1-u/34)}
+        const vx=o.x-b.x,vy=(o.y-b.y)*1.7,v=Math.hypot(vx,vy);if(v<20&&v>.01){const m=(20-v)*2*dt;o.x+=vx/v*m;o.y+=vy/v*m*.6}}
+      const want=Math.atan2(ay,ax),d=Math.atan2(Math.sin(want-o.h),Math.cos(want-o.h)),go=o.v*(1+near*.7);o.h+=Math.max(-4*dt,Math.min(4*dt,d*5*dt));
+      o.x+=Math.cos(o.h)*go*dt;o.y+=Math.sin(o.h)*go*dt*.6;
+      const z=Math.hypot((o.x-PX)/PW,(o.y-PY)/PH);if(z>.93){o.x=PX+(o.x-PX)*.93/z;o.y=PY+(o.y-PY)*.93/z}
+      const c=Math.cos(o.h);if(Math.abs(c)>.6)o.face=c>0?1:-1;
+    }
+  }
+  function scene(){
+    x.save();x.beginPath();x.rect(10,122,212,80);x.clip();x.fillStyle="#f3fafd";x.fillRect(10,122,212,80);
+    for(const [k,c] of [[3,"#b9d3e0"],[1,"#8fcbe8"],[-2,"#5aa9d6"]]){x.fillStyle=c;for(let j=-PH-k;j<=PH+k;j+=.5){const w=S((PW+k)*Math.sqrt(Math.max(0,1-(j/(PH+k))**2)));x.fillRect(PX-w,PY+j,w*2,.5)}}
+    x.fillStyle="#8ccbea";for(let i=0;i<14;i++){const yy=PY-24+(i*17)%49,half=PW*Math.sqrt(1-((yy-PY)/PH)**2)-4;const rx=S(PX-half+((i*61+g.clock*4)%Math.max(1,half*2-8)));x.fillRect(rx,yy,5,.5);x.fillRect(rx-1.5,yy+.5,1.5,.5);x.fillRect(rx+5,yy+.5,1.5,.5)}
+    [[24,125],[206,124],[20,182],[211,180]].forEach(t=>tree(t[0],t[1]));
+    g.sp.flock.slice().sort((a,b)=>a.y-b.y).forEach(o=>o.walk?walker(o):swan(o.hat?ME:SW,o.x,o.y,o.face));
+    x.restore();
+  }
+  const stamp=(()=>{const c=document.createElement("canvas");c.width=424;c.height=68;
+    return{c,ink(){if(this.done)return;this.done=true;const q=c.getContext("2d");q.scale(2,2);q.imageSmoothingEnabled=false;textOn(q,"WAY MORE THAN",106,1,26,"#d3203a")}}})();
+  /* opening menu. g.menu is 0 for Play, 1 for Sing along */
+  const MENU=[["PLAY",68,34],["SING ALONG",150,76]];
+  function menu(){MENU.forEach(([t,mx,w],k)=>{const sel=g.menu===k;text(t,mx,202,14,sel?"#d3203a":"#23324a");if(sel&&Math.floor(g.clock*3)%3<2){x.fillStyle="#d3203a";for(let q=0;q<8;q++)x.fillRect(mx-w/2-10+q*.5,206+q*.5,.5,8-q)}})}
+  const menuAt=q=>q.y<199||q.y>219?-1:MENU.findIndex(([,mx,w])=>Math.abs(q.x-mx)<w/2+12);
+  const flip=()=>{g.menu=1-g.menu;tone(660,660,.05)};
+  function splash(){
+    const t=g.clock,hit=t-STAMP;x.save();
+    if(hit>0&&hit<.3)x.translate(Math.round(Math.sin(hit*80)*3),Math.round(Math.cos(hit*95)*3));
+    plate(5,214,222);scene();
+    const up=hit<0?-15:-15*Math.max(0,1-hit/.12); /* the stamp knocks the title down a little */
+    text("SEVEN SWANS",CX,60+up,28,"#1f5c3a");text("A-SWIMMING",CX,88+up,28,"#1f5c3a");
+    if(hit>.35)menu();
+    if(hit>-.16){stamp.ink();const k=hit<0?1+(-hit/.16)*2.2:1;x.translate(CX,42);x.scale(k,k);x.globalAlpha=hit<0?.75:1;x.imageSmoothingEnabled=false;x.drawImage(stamp.c,-106,-17,212,34)}
+    x.restore();
+    if(hit>0&&hit<.4){x.fillStyle="#fff";for(let k=0;k<18;k++){const a=k*.349,d=70+hit*130;x.fillRect(Math.round(CX+Math.cos(a)*d*1.25),Math.round(42+Math.sin(a)*d*.3),3,3)}}
+  }
+  /* ----- Sing along: the park scrolls by while a snowball in a Santa hat bounces over the words ----- */
+  const SINGBPM=EASY,WORDS=[ /* one piece per note. / starts the second row */
+    "What |a |beau|ti|ful/day |in |the |park,","I |think |I/will |go |for |a |swim.","The |wa|ter |feels/so |nice |on |my |feet,","and |the |air |so/warm |on |my |skin.",
+    "The |sun |shines/up |a|bove,","and |all |my |friends/that |I |love","have |joined |me/for |a |swim."];
+  const LYR=(()=>{const q=document.createElement("canvas").getContext("2d");q.font="900 100px Menlo,Consolas,'DejaVu Sans Mono',monospace";const adv=q.measureText("M").width/100,SZ=17.5,tuneNotes=music.ev.filter(e=>e.k===0),st=[...music.starts,music.total];
+    return WORDS.map((w,n)=>{const ns=tuneNotes.filter(e=>e.b>=st[n]&&e.b<st[n+1]);let k=0;const syl=[];w.split("/").forEach((row,ri)=>{const parts=row.split("|"),len=row.replace(/\|/g,"").trim().length;let c=0;const x0=CX-len*adv*SZ/2;for(const t of parts){const tr=t.trim();syl.push({t:tr,x:x0+(c+tr.length/2)*adv*SZ,y:ri,b:ns[k].b,l:ns[k].l});c+=t.length;k++}});
+      return{syl,size:SZ,start:st[n],plain:w.replace(/\|/g,"").replace("/",/ $/.test(w.split("/")[0])?"":" ")}})})();
+  LYR.forEach((L,n)=>{const prev=n?LYR[n-1].syl[LYR[n-1].syl.length-1].b:-5;L.show=n?Math.max(prev+1.7,L.start-2.2):-99});
+  const bounceOut=u=>{const n=7.5625,d=2.75;return u<1/d?n*u*u:u<2/d?n*(u-=1.5/d)*u+.75:u<2.5/d?n*(u-=2.25/d)*u+.9375:n*(u-=2.625/d)*u+.984375};
+  function sing(){g.state="sing";g.t=0;el(".over").hidden=true;tone(300,900,.25,"square");music.play(SINGBPM,true,0,true)}
+  /* swans that travel with you; the last eight are the friends who join in line six */
+  const CHOIR=[[116,178,0],[52,166,2.5],[178,170,-2],[84,200,3.5],[206,198,-3],[20,190,1.5],[150,206,-1.2]],PALS=[[30,172],[58,184],[74,212],[98,164],[138,190],[164,160],[186,212],[212,182]];
+  function ground(px,w,k){return ((px*k)%w+w)%w}
+  function park(b){
+    const sc=g.t*26,line5=b>=LYR[4].start&&b<LYR[5].start,pulse=Math.abs(Math.sin(Math.PI*b/3));
+    [["#8fd0ee",0,14],["#a6daf2",14,18],["#bce5f6",32,30],["#d3effa",62,50],["#e6f6fc",112,30]].forEach(([c,y,h])=>{x.fillStyle=c;x.fillRect(0,y,W,h)});
+    x.fillStyle="#a6daf2";for(let i=0;i<W;i+=2)x.fillRect(i,13,1,.5);x.fillStyle="#bce5f6";for(let i=1;i<W;i+=2)x.fillRect(i,31,1,.5);
+    for(let i=0;i<4;i++){const cx=((i*83+20-sc*.12)%(W+60)+W+60)%(W+60)-30,cy=6+(i*7)%17;x.fillStyle="#fff";x.fillRect(S(cx-12),cy+3,24,4);x.fillRect(S(cx-7),cy,9,4);x.fillRect(S(cx),cy+1,8,3);x.fillStyle="#dff1f9";x.fillRect(S(cx-11),cy+6.5,22,1)}
+    /* the sun: it dances when the words get to it */
+    const sx=199,sy=15-(line5?pulse*3:0),rr=line5?10:8.5;x.fillStyle="#f0b93a";for(let k=0;k<12;k++){const a=k*.5236+g.t*(line5?1.6:.4),d=rr+3+(k%2)*2+(line5?pulse*3:0);x.fillRect(S(sx+Math.cos(a)*d)-1,S(sy+Math.sin(a)*d)-1,2,2)}
+    for(let j=-rr;j<=rr;j+=.5){const w=S(Math.sqrt(rr*rr-j*j));x.fillStyle=j<-rr*.3?"#ffe08a":"#f9cc52";x.fillRect(sx-w,sy+j,w*2,.5)}
+    if(line5){x.fillStyle="#8a5a12";x.fillRect(sx-4,sy-2,1.5,2);x.fillRect(sx+2.5,sy-2,1.5,2);x.fillRect(sx-3,sy+3,6,1);x.fillRect(sx-4,sy+2,1,1);x.fillRect(sx+3,sy+2,1,1)}
+    /* far hills, then the snowy bank with pines, lamps and benches */
+    for(let i=0;i<W;i+=1){const u=(i+sc*.22),y=S(116+Math.sin(u*.031)*7+Math.sin(u*.073)*3);x.fillStyle="#c9e0ec";x.fillRect(i,y,1,1);x.fillStyle="#dcecf4";x.fillRect(i,y+1,1,34)}
+    for(let i=0;i<W;i+=1){const u=(i+sc*.45),y=S(131+Math.sin(u*.045)*2.5);x.fillStyle="#c3dbe7";x.fillRect(i,y,1,.5);x.fillStyle="#f3fafd";x.fillRect(i,y+.5,1,20)}
+    const span=300;for(let i=0;i<11;i++){const hx=((i*27.3+(i*i*7)%13-sc*.45)%span+span)%span-20,ty=116+(i*5)%7;x.drawImage(PINE,S(hx),ty,13,18)}
+    for(const [o,kind] of [[60,0],[150,1],[232,0],[282,1]]){const hx=S(((o-sc*.62)%span+span)%span-24);x.fillStyle="#23324a";
+      if(kind){x.fillRect(hx,121,1.5,22);x.fillRect(hx-2,142,5.5,1.5);x.fillRect(hx-3,115,7.500,1.5);x.fillStyle="#ffe08a";x.fillRect(hx-2,116.5,5.500,5);x.fillStyle="#23324a";x.fillRect(hx-2.500,116.5,.5,5);x.fillRect(hx+3.500,116.5,.5,5)}
+      else{x.fillRect(hx+1,138,1.5,6);x.fillRect(hx+17,138,1.5,6);x.fillStyle="#a8652f";x.fillRect(hx,130,20,2);x.fillRect(hx,133.500,20,2);x.fillRect(hx-1,137,22,2);x.fillStyle="#fff";x.fillRect(hx,129,20,1)}}
+    /* the water */
+    x.fillStyle="#a9c5d5";x.fillRect(0,148,W,1);x.fillStyle="#8fcbe8";x.fillRect(0,149,W,3);x.fillStyle="#74bbe2";x.fillRect(0,152,W,3);x.fillStyle="#5aa9d6";x.fillRect(0,155,W,40);x.fillStyle="#519fce";x.fillRect(0,195,W,H-195);for(let i=0;i<W;i+=1){if(i%2)continue;x.fillStyle="#5aa9d6";x.fillRect(i,155-.5,1,.5);x.fillStyle="#519fce";x.fillRect(i,194.5,1,.5)}
+    x.fillStyle="#8ccbea";for(let i=0;i<34;i++){const yy=157+(i*23)%64,k=.75+(yy-155)/110,rx=S(((i*61-sc*k)%(W+20)+W+20)%(W+20)-10);x.fillRect(rx,yy,5+i%6,.5);x.fillRect(rx-1.5,yy+.5,1.5,.5)}
+    /* everyone bobs on the beat */
+    const hop=(k)=>S(-1.6*Math.abs(Math.sin(Math.PI*(b+k*.5)))),wrap=v=>((v+20)%(W+40)+W+40)%(W+40)-20,all=CHOIR.map(([a,y,v],k)=>({x:k?wrap(a+v*g.t):a+Math.sin(g.t*.7)*9,y:y+hop(k),im:k?SW:ME}));
+    const ease=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u)},six=LYR[5].start,off=b>=six-1?-W*(1-ease((b-six+1)/9)):b<0?W*ease((b+5)/4.5):null;
+    if(off!==null&&(b>=six-1||g.lap))PALS.forEach(([a,y],k)=>all.push({x:a+off+Math.sin(g.t+k)*3,y:y+hop(k+1),im:SW}));
+    all.sort((p,q)=>p.y-q.y).forEach(o=>{if(o.x>-20&&o.x<W+20)swan(o.im,o.x,o.y,1)});
+  }
+  /* the bouncing ball: a snowball in a Santa hat, about the size of a swan's head and hat.
+     It is drawn smooth on the sharp layer (y2), the same layer as the timer, not in big pixels */
+  function ball(bx,by){const c=y2,INK="#23324a";by+=1.2;c.save();c.lineJoin="round";c.lineWidth=.55;c.strokeStyle=INK;
+    c.beginPath();c.arc(bx,by,2.5,0,7);c.fillStyle="#fff";c.fill();c.stroke();
+    c.beginPath();c.arc(bx,by,1.75,.15,1.9);c.lineWidth=.6;c.strokeStyle="#c5dcec";c.stroke();c.lineWidth=.55;c.strokeStyle=INK;
+    c.beginPath();c.moveTo(bx-2.1,by-1.9);c.quadraticCurveTo(bx-1.2,by-5.6,bx+1.5,by-5.5);c.quadraticCurveTo(bx+3,by-5.3,bx+3.1,by-3.6);c.quadraticCurveTo(bx+2.2,by-4.3,bx+2.1,by-1.9);c.closePath();c.fillStyle="#d3203a";c.fill();c.stroke();
+    c.beginPath();c.roundRect(bx-2.8,by-2.7,5.6,1.3,.65);c.fillStyle="#fff";c.fill();c.stroke();
+    c.beginPath();c.arc(bx+3.1,by-3.3,.85,0,7);c.fill();c.stroke();c.restore()}
+  function lyrics(b){
+    const top=30,rowY=[43,72];plate(top,78,216);
+    if(b<-.9){text("A DAY IN THE PARK",CX,40,18,"#1f5c3a");const c=Math.ceil(-b-.9);if(c<=3)text(String(c),CX,64,34,"#d3203a");else text("Sing along!",CX,72,15,"#23324a");return}
+    let n=0;while(n<6&&b>=LYR[n+1].show)n++;const L=LYR[n],sy=L.syl;let cur=-1;sy.forEach((q,k)=>{if(b>=q.b)cur=k});
+    sy.forEach((q,k)=>{const now=k===cur&&b<q.b+q.l+.3;text(q.t,q.x,rowY[q.y]-(now?1:0),L.size,now?"#d3203a":k<=cur?"#1f5c3a":"#23324a")});
+    if(n<6)text(LYR[n+1].plain,CX,96,9,"#7c8794");
+    /* the bauble waits on a word, hops on every beat, and lands on the next word as it is sung */
+    const a=sy[Math.max(0,cur)],z=sy[cur+1],Yb=q=>rowY[q.y]-2;let bx=a.x,by=Yb(a);
+    if(z&&cur>=0){const gap=z.b-a.b,go=Math.min(gap,1),u=(b-(z.b-go))/go;if(u>0){bx=a.x+(z.x-a.x)*u;by=Yb(a)+(Yb(z)-Yb(a))*u-Math.sin(Math.PI*u)*(a.y===z.y?8:13)}else by-=Math.abs(Math.sin(Math.PI*(b-a.b)))*3}
+    else by-=Math.abs(Math.sin(Math.PI*b))*4;
+    ball(bx,by);
+  }
+  const BACK=[3,H-20,58,17];
+  function singDraw(){
+    if(g.t<1)splash();
+    const b=music.beat();if(b<g.lastBeat-20)g.lap=true;g.lastBeat=b;
+    x.save();x.translate(0,S(-H*(1-bounceOut(Math.min(1,g.t/.95)))));
+    park(b);lyrics(b);
+    if(g.t>1){x.fillStyle="#23324a";x.fillRect(...BACK);x.fillStyle="#f0b93a";x.fillRect(BACK[0]+1,BACK[1]+1,BACK[2]-2,BACK[3]-2);if(Math.floor(g.clock*3)%2===0){x.fillStyle="#b3122a";for(let k=0;k<7;k++)x.fillRect(BACK[0]+5+k*.5,BACK[1]+5+k*.5,.5,7-k)}}
+    x.restore();speaker();
+  }
+  /* back to the menu, without making anyone watch the title slam down again */
+  function toMenu(k=0){start();g.clock=STAMP+1;g.stamped=true;g.menu=k;tone(523,392,.12)}
+  /* end-of-turn choices sit small in the bottom corners, clear of the pond. The highlighted one is whichever real button has focus */
+  const BW=76,BH=17,BY=H-BH-3,CHOICES=[["#aSave",3],["#aAgain",W-BW-3]];
+  function choices(){
+    for(const [id,bx] of CHOICES){const b=el(id),sel=document.activeElement===b;
+      x.fillStyle="#23324a";x.fillRect(bx,BY,BW,BH);x.fillStyle=sel?"#f0b93a":"#fff";x.fillRect(bx+1,BY+1,BW-2,BH-2);
+      if(sel&&Math.floor(g.clock*3)%2===0){x.fillStyle="#b3122a";for(let k=0;k<7;k++)x.fillRect(bx+5+k*.5,BY+5+k*.5,.5,7-k)}}
+  }
+  const choiceAt=q=>g.shown?CHOICES.find(([,bx])=>q.x>=bx&&q.x<=bx+BW&&q.y>=BY&&q.y<=BY+BH):null;
+  /* a quick how-to card between the splash and the swim */
+  function how(){
+    plate(32,160,208);text("HOW TO PLAY",CX,36,19,"#1f5c3a");
+    const box=y=>{x.save();x.beginPath();x.rect(20,y,46,26);x.clip();x.fillStyle="#5aa9d6";x.fillRect(20,y,46,26)},say=(t,y)=>[...t].length&&text(t,72+t.length*3.3,y,11,"#23324a");
+    const turn=Math.floor(g.clock*2)%4;[[38,63],[29,72],[38,72],[47,72]].forEach(([kx,ky],k)=>{x.fillStyle="#23324a";x.fillRect(kx,ky,9,9);x.fillStyle=k===turn?"#f0b93a":"#fff";x.fillRect(kx+1,ky+1,7,7);x.fillStyle="#23324a";
+      if(k===0){x.fillRect(kx+4,ky+3,1,1);x.fillRect(kx+3,ky+4,3,1);x.fillRect(kx+2,ky+5,5,1)}if(k===2){x.fillRect(kx+2,ky+3,5,1);x.fillRect(kx+3,ky+4,3,1);x.fillRect(kx+4,ky+5,1,1)}
+      if(k===1){x.fillRect(kx+3,ky+4,1,1);x.fillRect(kx+4,ky+3,1,3);x.fillRect(kx+5,ky+2,1,5)}if(k===3){x.fillRect(kx+5,ky+4,1,1);x.fillRect(kx+4,ky+3,1,3);x.fillRect(kx+3,ky+2,1,5)}});
+    say(pad.on?"Left stick to swim":"Arrow keys to swim",66);
+    box(89);swan(ME,43,107,1,Math.min(1,(g.clock*.45)%1.35));x.restore();say("Stop and you sink",96);
+    box(120);const hot=Math.floor(g.clock*4)%2===0;swan(hot?MEX:ME,34,139,1);swan(hot?SWX:SW,52,139,-1);x.restore();say("One bonk, you're out",127);
+    text("Last as long as you can",CX,150,11,"#23324a");
+    if(Math.floor(g.clock*2.5)%5<4)text(pad.on?"A TO SWIM":"SPACE TO SWIM",CX,167,17,"#d3203a");
+  }
+  /* the timer and button labels use real fonts, on a full-resolution layer over the pixel picture */
+  const hi=el("#aHi"),y2=hi.getContext("2d");
+  function labels(){
+    y2.setTransform(1,0,0,1,0,0);y2.clearRect(0,0,hi.width,hi.height);const k=hi.width/W;y2.setTransform(k,0,0,k,0,0);
+    if(g.state!=="title"&&g.state!=="sing"){y2.font="900 21px Menlo,Consolas,'DejaVu Sans Mono',monospace";y2.textAlign="right";y2.textBaseline="alphabetic";y2.fillStyle="#b3122a";y2.fillText(g.time.toFixed(1),W-7,21);if(record){y2.font="700 7.5px 'Avenir Next','Nunito Sans','Segoe UI',system-ui,sans-serif";y2.fillStyle="#23324a";y2.fillText((g.newBest&&g.state==="over"?"New best! ":"Best ")+record.toFixed(1),W-8,30)}}
+    if(g.state==="sing"&&g.t>1){y2.font="700 10px 'Avenir Next','Nunito Sans','Segoe UI',system-ui,sans-serif";y2.textAlign="center";y2.textBaseline="middle";y2.fillStyle="#23324a";y2.fillText("Menu",BACK[0]+BACK[2]/2+2,BACK[1]+BACK[3]/2+.4)}
+    if(g.shown){y2.font="700 10px 'Avenir Next','Nunito Sans','Segoe UI',system-ui,sans-serif";y2.textAlign="center";y2.textBaseline="middle";y2.fillStyle="#23324a";for(const [id,bx] of CHOICES)y2.fillText(el(id).textContent,bx+BW/2+2,BY+BH/2+.4)}
+  }
+  function draw(){
+    labels();
+    x.setTransform(2,0,0,2,0,0);x.imageSmoothingEnabled=false;if(g.state==="sing")return singDraw();
+    shore(S(g.r));x.drawImage(land,0,0,W,H);
+    if(g.state==="play"){const left=g.ends-g.time,next=SIZES[Math.min(g.round+1,SIZES.length-1)];if(left<1.8&&next<g.r&&Math.floor(left*6)%2===0){x.fillStyle="#fff";for(let k=0;k<72;k++){const a=k/72*6.283;x.fillRect(S(CX+Math.cos(a)*next),S(CY+Math.sin(a)*next),2,1)}}}
+    x.fillStyle="#8ccbea";for(let i=0;i<34;i++){const yy=24+(i*37)%180,half=Math.sqrt(Math.max(0,(g.r-8)**2-(yy-CY)**2)),w=5+i%7;if(half<14)continue;const xx=CX-half+((i*61+g.clock*(4+i%5))%(half*2-w));const rx=S(xx);x.fillRect(rx,yy,w,.5);x.fillRect(rx-1.5,yy+.5,1.5,.5);x.fillRect(rx+w,yy+.5,1.5,.5)}
+    [[74,-2],[88,-5],[8,68],[158,-2],[144,-5],[224,58],[8,172],[30,186],[224,172],[202,186]].forEach(t=>tree(t[0],t[1]));
+    const over=g.state==="over",flash=over&&g.hit&&g.t<1.5&&Math.floor(g.t*9)%2===0,list=g.swans.map(o=>({y:o.y,f:()=>o.walk?walker(o):swan(o.hit&&flash?SWX:SW,o.x+(o.hit?Math.sin(g.clock*9):0),o.y,o.face)}));
+    list.push({y:g.y+.1,f:()=>{
+      if(over&&!g.hit){const bob=S(Math.sin(g.clock*3)),hx=S(g.x),hy=S(g.y)+4+bob;shrink(hx,hy-4);x.drawImage(HATS,hx-10,hy-HATS.height/2,16,HATS.height/2);x.fillStyle="#d6eefa";x.fillRect(hx-9,hy,18,.5);x.fillStyle="#a9dbf1";x.fillRect(hx-6,hy+1.5,12,.5);x.restore()}
+      else swan(flash?MEX:ME,g.x+(over?Math.sin(g.clock*9+2):0),g.y,g.face,Math.min(1,g.sink))}});
+    zoom=SMALL;list.sort((a,b)=>a.y-b.y).forEach(o=>o.f());zoom=1;
+    for(const b of g.bits){const bx=S(b.x),by=S(b.y);x.fillStyle="#d6eefa";x.fillRect(bx,by-.5,1.5,2.5);x.fillRect(bx-.5,by,2.5,1.5);x.fillStyle="#fff";x.fillRect(bx,by,1,1)}
+    if(over){
+      if(g.hit){for(const o of [g,g.hit])for(let i=0;i<4;i++){const a=g.clock*4+i*1.571;star(o.x+Math.cos(a)*10,o.y-14+Math.sin(a)*3,i%2?"#f0b93a":"#fff")}}
+      if(g.shown)choices();
+    }
+    if(g.state==="play"&&g.sink>.02){const px=S(g.x)-10,py=S(g.y)+9;x.fillStyle="#23324a";x.fillRect(px-1,py-1,22,5);x.fillStyle="#fff";x.fillRect(px,py,20,3);x.fillStyle=g.sink>.6?"#d3203a":"#f0b93a";x.fillRect(px,py,S(20*(1-g.sink)),3);x.fillStyle="rgba(255,255,255,.55)";x.fillRect(px,py,S(20*(1-g.sink)),.5)}
+    if(g.state==="title")splash();
+    speaker();
+    if(g.state==="how")how();
+  }
+  /* game controllers: left stick or d-pad to swim, A or Menu to choose, X to mute, bumpers for volume, View to quit */
+  const pad={x:0,y:0,on:false,was:{}};
+  const choose=()=>{el(document.activeElement===el("#aSave")?"#aAgain":"#aSave").focus({preventScroll:true});tone(660,660,.05)};
+  function pads(first){
+    pad.x=pad.y=0;let any=false;let list=[];try{list=navigator.getGamepads?[...navigator.getGamepads()]:[]}catch(e){}
+    for(const p of list){if(!p||!p.connected)continue;any=true;
+      const b=i=>!!(p.buttons[i]&&p.buttons[i].pressed);let ax=p.axes[0]||0,ay=p.axes[1]||0;if(Math.hypot(ax,ay)<.3)ax=ay=0;
+      if(b(14))ax=-1;if(b(15))ax=1;if(b(12))ay=-1;if(b(13))ay=1;if(ax||ay){pad.x=ax;pad.y=ay}
+      const now={go:b(0)||b(9),side:Math.abs(ax)>.55,vert:Math.abs(ay)>.55,back:b(1),mute:b(2),down:b(4),up:b(5),quit:b(8)},was=pad.was[p.index]||now;pad.was[p.index]=now;if(first)continue;
+      const hit=k=>now[k]&&!was[k];
+      if(hit("quit")){if(g.state!=="title")start();return}
+      if(hit("mute"))setVol(vol,!mute);if(hit("down"))louder(-1);if(hit("up"))louder(1);
+      if(g.shown){if(hit("side"))choose();if(hit("go")){(document.activeElement===el("#aAgain")?el("#aAgain"):el("#aSave")).click();return}}
+      else if(g.state==="title"&&(hit("side")||hit("vert")))flip();
+      else if(g.state==="sing"&&hit("back"))toMenu(1);
+      else if(hit("go"))go();
+    }
+    pad.on=any;
+  }
+  const rumble=()=>{try{for(const p of navigator.getGamepads())if(p&&p.vibrationActuator)p.vibrationActuator.playEffect("dual-rumble",{duration:260,strongMagnitude:.8,weakMagnitude:.5}).catch(()=>{})}catch(e){}};
+  function loop(n){pads();if(!live())return;raf=requestAnimationFrame(loop);let dt=Math.min(.1,(n-last)/1000);last=n;while(dt>0){const d=Math.min(dt,1/60);step(d);dt-=d}draw()}
+  const go=()=>{if(g.state==="title"){if(g.menu)return sing();g.state="how";tone(392,523,.12)}else if(g.state==="sing"){if(g.t>.6)toMenu(1)}else if(g.state==="how"){g.state="play";tone(392,784,.15);round(0)}};
+  function fit(){const b=el(".stage").getBoundingClientRect(),d=devicePixelRatio||1,n=Math.floor(Math.min((b.width-12)/464,(b.height-12)/448)*d);const snap=n>=2&&n/Math.min((b.width-12)/464*d,(b.height-12)/448*d)>.9;cv.style.width=snap?n*464/d+12+"px":"";cv.style.height=snap?n*448/d+12+"px":"";
+    const c=cv.getBoundingClientRect(),k=Math.min((c.width-12)/W,(c.height-12)/H),w=k*W,h=k*H;hi.width=Math.round(w*d);hi.height=Math.round(h*d);hi.style.width=w+"px";hi.style.height=h+"px";hi.style.left=c.left-b.left+(c.width-w)/2+"px";hi.style.top=c.top-b.top+(c.height-h)/2+"px"}
+  addEventListener("resize",()=>{if(live())fit()});
+  function close(){music.stop();cancelAnimationFrame(raf);raf=0;el("#arcade").hidden=true;document.body.style.overflow="";keys.clear();aim=null;if(back&&document.contains(back))back.focus({preventScroll:true})}
+  let back=null;
+  const live=()=>!el("#arcade").hidden;
+  addEventListener("keydown",e=>{if(!live())return;if(e.key==="Escape"){if(g.state!=="title")start();return}if(e.code==="KeyM"&&!e.repeat)return setVol(vol,!mute);if(e.key==="-"||e.key==="_")return louder(-1);if(e.key==="+"||e.key==="=")return louder(1);if(DIR[e.code]){e.preventDefault();if(g.shown){if(!e.repeat)choose();return}if(g.state==="title"){if(!e.repeat)flip();return}if(g.state==="sing")return;if(g.state!=="title")keys.add(e.code)}
+    if((e.code==="Space"||e.code==="Enter")&&g.state!=="over"&&!(document.activeElement&&document.activeElement.tagName==="BUTTON")){e.preventDefault();if(!e.repeat)go()}
+    if(e.key==="Tab"){const b=[...el("#arcade").querySelectorAll("button")].filter(q=>q.offsetParent),i=b.indexOf(document.activeElement);e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()}});
+  addEventListener("keyup",e=>keys.delete(e.code));addEventListener("blur",()=>{keys.clear();aim=null});
+  const at=e=>{const b=cv.getBoundingClientRect(),k=Math.min((b.width-12)/W,(b.height-12)/H);aim={x:(e.clientX-b.left-b.width/2)/k+W/2,y:(e.clientY-b.top-b.height/2)/k+H/2}};
+  cv.addEventListener("pointerdown",e=>{e.preventDefault();at(e);const v=volClick(aim),m=menuAt(aim),k=aim.x<BACK[0]+BACK[2]&&aim.y>BACK[1];aim=null;if(v||g.state==="over")return;if(g.state==="title"){if(m>=0&&g.clock>STAMP){g.menu=m;go()}return}if(g.state==="sing"){if(k)go();return}cv.setPointerCapture(e.pointerId);go();at(e)});
+  cv.addEventListener("pointermove",e=>{if(g.shown){at(e);const c=choiceAt(aim);aim=null;cv.style.cursor=c?"pointer":"";if(c)el(c[0]).focus({preventScroll:true})}else if(aim)at(e)});
+  cv.addEventListener("click",e=>{if(!g.shown)return;at(e);const c=choiceAt(aim);aim=null;cv.style.cursor="";if(c)el(c[0]).click()});
+  for(const t of ["pointerup","pointercancel"])cv.addEventListener(t,()=>aim=null);
+  el("#aQuit").onclick=close;el("#aAgain").onclick=()=>{start(true);tone(392,784,.15);el("#aQuit").blur();document.activeElement.blur()};
+  el("#aSave").onclick=()=>{if(!onSave){start();document.activeElement.blur();return}const n=g.score,f=onSave;close();if(f)f(n)};
+  return{open(who,save){back=document.activeElement;if(back)back.blur();onSave=save||null;el(".who").textContent=save?who+"'s turn":"Practice";el("#arcade").hidden=false;document.body.style.overflow="hidden";pad.was={};pads(true);fit();start();cancelAnimationFrame(raf);last=performance.now();raf=requestAnimationFrame(loop)},get g(){return g},step,draw,keys,music,pad,LYR,get vol(){return[vol,mute]},get master(){return master},stop(){cancelAnimationFrame(raf)}};
+})();
+SOS.open("Practice");
+/* browsers hold sound back until the first key press or tap */
+for(const t of["pointerdown","keydown"])addEventListener(t,()=>{if(ac&&ac.state==="suspended")ac.resume()},true);
+</script>
+</body>
+</html>
