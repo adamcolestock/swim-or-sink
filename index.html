@@ -321,22 +321,21 @@ const SOS=(()=>{
     ball(bx,by);
   }
   const BACK=[3,H-20,58,17];
-  /* ----- Credits: job on the left, dots, name on the right. A line with no name is a heading. Edit the list here ----- */
+  /* ----- Credits: job on the left, dots, name on the right. Edit the list here ----- */
   const AC="adam",CL="Claude",CREDITS=[
-    ["THE GAME"],["Game design",AC],["Song",AC],["Lyrics",AC],["Game art",CL],["Programming",CL],["Chords & backing",CL],["Sound effects",CL],
-    ["THE MAKING"],["Artistic director",AC],["Song recording",AC],["Sheet music",CL],["Test scripts",CL],["Web page",CL]];
+    ["Game design",AC],["Song",AC],["Lyrics",AC],["Game art",CL],["Programming",CL],["Chords & backing",CL],["Sound effects",CL],
+    ["Artistic director",AC],["Song recording",AC],["Sheet music",CL],["Test scripts",CL],["Web page",CL]];
   const show=()=>g.state==="sing"||g.state==="credits";
   function credits(){g.state="credits";g.t=0;el(".over").hidden=true;tone(300,900,.25,"square")}
   const wide=(()=>{const q=document.createElement("canvas").getContext("2d");q.font="900 100px Menlo,Consolas,'DejaVu Sans Mono',monospace";const a=q.measureText("M").width/100;return(t,size)=>t.length*a*size})();
   function roll(){
-    const top=26,h=118,L=14,R0=218,rows=[];let y=44;
-    for(const [job,who] of CREDITS){if(!who)y+=10;rows.push([job,who,y]);y+=who?15:18}
+    const top=26,h=118,L=14,R0=218,rows=[];let y=52;
+    for(const [job,who] of CREDITS){rows.push([job,who,y]);y+=15}
     const end=y+14,len=end+20,first=22,off=Math.max(0,g.t-3)*15,at=first-off<-len?h-(off-first-len)%(len+h):first-off; /* the title waits a moment, then it all scrolls round and round */
     plate(top,h,216);x.save();x.beginPath();x.rect(8,top+3,216,h-6);x.clip();
     const put=(t,cx,yy,size,c)=>{const v=S(top+at+yy);if(v>top-size-8&&v<top+h)text(t,cx,v,size,c)};
     put("a game by",CX,0,22,"#d3203a");put("adam colestock",CX,26,12,"#23324a");
-    for(const [job,who,yy] of rows){if(!who){put(job,CX,yy,12,"#b3122a");continue}
-      const a=wide(job,10),b=wide(who,10);put(job,L+a/2,yy,10,"#23324a");put(who,R0-b/2,yy,10,"#1f5c3a");
+    for(const [job,who,yy] of rows){const a=wide(job,10),b=wide(who,10);put(job,L+a/2,yy,10,"#23324a");put(who,R0-b/2,yy,10,"#1f5c3a");
       x.fillStyle="#7c8794";for(let q=Math.ceil((L+a+3)/4)*4;q<R0-b-3;q+=4)x.fillRect(q,S(top+at+yy+9.5),1,1)}
     put("Thanks for swimming!",CX,end,12,"#d3203a");x.restore();
   }
