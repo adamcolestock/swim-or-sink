@@ -22,12 +22,16 @@ body{background:var(--frost);color:var(--ink);font:1rem/1.4 "Avenir Next","Nunit
 .stage #aCv{height:auto;max-width:none;width:min(100cqw,calc(100cqh*232/224))}
 .help{margin:0;font-size:.95rem;text-align:center;font-weight:600}
 .help.touch{display:none}
-@media (pointer:coarse){.help.keys{display:none}.help.touch{display:block}}
+#gate{position:fixed;inset:0;width:100%;border:0;padding:1rem;display:grid;place-items:center;background:var(--frost);color:var(--pine);font:inherit;cursor:pointer;touch-action:manipulation}
+#gate span{padding:1.1rem 1.8rem;border:6px solid var(--pine);border-radius:8px;background:#fdf0cc;font:900 clamp(1.3rem,5vw,2.2rem)/1.25 Menlo,Consolas,'DejaVu Sans Mono',monospace}
+#gate .touch{display:none}
+@media (pointer:coarse){.help.keys,#gate .keys{display:none}.help.touch,#gate .touch{display:block}}
 @media (max-height:420px){.help{display:none}}
 </style>
 </head>
 <body>
-<div id="arcade" role="application" aria-label="Swim or Sink">
+<button id="gate"><span class="keys">Click or press any key</span><span class="touch">Tap to begin</span></button>
+<div id="arcade" role="application" aria-label="Swim or Sink" hidden>
   <div class="abar"><strong class="who"></strong><button id="aQuit">Quit</button></div>
   <div class="stage"><canvas id="aCv" width="464" height="448"></canvas><canvas id="aHi" aria-hidden="true"></canvas><div class="over" hidden><h2 id="aMsg"></h2><p class="num" id="aFinal"></p><div class="acts"><button id="aSave">Restart</button><button id="aAgain">Play again</button></div></div></div>
   <p class="help keys">Swim with the arrow keys, a controller, or by dragging on the pond. Press M to mute.</p>
@@ -419,9 +423,13 @@ const SOS=(()=>{
   el("#aSave").onclick=()=>{if(!onSave){start();document.activeElement.blur();return}const n=g.score,f=onSave;close();if(f)f(n)};
   return{open(who,save){back=document.activeElement;if(back)back.blur();onSave=save||null;el(".who").textContent=save?who+"'s turn":"Practice";el("#arcade").hidden=false;document.body.style.overflow="hidden";pad.was={};pads(true);fit();start();cancelAnimationFrame(raf);last=performance.now();raf=requestAnimationFrame(loop)},get g(){return g},step,draw,keys,music,pad,LYR,get vol(){return[vol,mute]},get master(){return master},stop(){cancelAnimationFrame(raf)}};
 })();
-SOS.open("Practice");
-/* browsers hold sound back until the first key press or tap */
-for(const t of["pointerdown","keydown"])addEventListener(t,()=>{if(ac&&ac.state==="suspended")ac.resume()},true);
+/* browsers hold sound back until the first key press, click or tap, so the opening screen waits for one and starts with its music */
+const gate=document.querySelector("#gate");
+function begin(){if(!gate.isConnected)return;gate.remove();removeEventListener("keydown",anyKey);SOS.open("Practice")}
+function anyKey(e){if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||["Escape","Tab","Shift","Control","Alt","Meta","CapsLock"].includes(e.key))return;e.preventDefault();begin()}
+gate.addEventListener("click",begin);addEventListener("keydown",anyKey);
+/* wake the sound again if the browser pauses it later */
+for(const t of["pointerdown","pointerup","keydown"])addEventListener(t,()=>{if(ac&&ac.state==="suspended")ac.resume()},true);
 </script>
 </body>
 </html>
