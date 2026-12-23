@@ -157,6 +157,7 @@ const SOS=(()=>{
     g.clock+=dt;if(show()){g.t+=dt;return}
     for(const o of g.swans)if(!o.hit){if(!o.walk)wander(o,dt);else if(g.state!=="over")waddle(o,dt)}
     if(g.state==="title")mingle(dt);
+    if(g.state==="title"&&!g.stamped){const b=music.beat();if(b>0)g.clock=b*60/EASY+.05} /* until the stamp lands, keep time with the music itself */
     if(g.state==="title"&&!g.stamped&&g.clock>=STAMP){g.stamped=true;tone(150,40,.25,"square");thud()}
     if(g.state==="over"){
       g.t+=dt;
@@ -213,7 +214,8 @@ const SOS=(()=>{
     disc(rad0+4,"#a9c5d5");disc(rad0+3,"#c3dbe7");dither(rad0+1.5,1.5,"#a5d5ec");disc(rad0+1.5,"#8fcbe8");disc(rad0-1,"#74bbe2");dither(rad0-3.5,2.5,"#5aa9d6");disc(rad0-3.5,"#5aa9d6");if(rad0>45){dither(rad0-34,5,"#519fce");disc(rad0-34,"#519fce")}}
   function star(sx,sy,c){sx=S(sx);sy=S(sy);x.fillStyle=c;x.fillRect(sx-3,sy,6.5,.5);x.fillRect(sx,sy-3,.5,6.5);x.fillRect(sx-1,sy-.5,2.5,1.5);x.fillRect(sx-.5,sy-1,1.5,2.5);x.fillStyle="#fff";x.fillRect(sx-.5,sy-.5,1,1)}
   /* splash: the song title, then a rubber stamp slams down over it */
-  const STAMP=2.8,JOIN=2,PX=116,PY=161,PW=84,PH=30; /* seconds to the stamp, seconds between arrivals, and the little pond */
+  const WAY=music.ev.find(e=>e.k===0&&e.b>=music.starts[1]).b, /* the stamp lands on the first note of the song's second line, "I think I will go for a swim" */
+  STAMP=WAY*60/EASY+.05,JOIN=2,PX=116,PY=161,PW=84,PH=30; /* seconds to the stamp, seconds between arrivals, and the little pond */
   const party=()=>({next:STAMP+.6,flock:Array.from({length:7},(_,i)=>{const a=i*.898;return{x:PX+Math.cos(a)*50,y:PY+Math.sin(a)*17,h:a+1.6,v:15+Math.random()*7,ph:Math.random()*6.283,f:.6+Math.random()*.6,face:1,hat:i===3}})});
   /* every swan swims its own way and dodges the others, like the player does; after the stamp more keep walking in */
   function mingle(dt){
