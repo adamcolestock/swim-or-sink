@@ -27,6 +27,25 @@ body{background:var(--frost);color:var(--ink);font:1rem/1.4 "Avenir Next","Nunit
 #gate .touch{display:none}
 @media (pointer:coarse){.help.keys,#gate .keys{display:none}.help.touch,#gate .touch{display:block}}
 @media (max-height:420px){.help{display:none}}
+/* the round touchpad: phones and tablets only. Under the board when the screen is upright, beside it when sideways */
+#tPad{display:none}
+@media (pointer:coarse){
+  #tPad{display:block;visibility:hidden;position:relative;flex:none;width:min(40vw,24vh,170px);aspect-ratio:1;border-radius:50%;border:5px solid var(--pine);background:#fdf0cc;touch-action:none;-webkit-tap-highlight-color:transparent}
+  #tPad.on{visibility:visible}
+  #tPad:not(.on)~.help.touch{visibility:hidden}
+  #tPad svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  #tPad i{position:absolute;left:50%;top:50%;width:42%;height:42%;margin:-21% 0 0 -21%;border-radius:50%;background:var(--holly);pointer-events:none}
+}
+@media (pointer:coarse) and (orientation:portrait){
+  #arcade{justify-content:center;gap:.8rem}
+  .stage{flex:0 1 auto;aspect-ratio:232/224}
+}
+@media (pointer:coarse) and (orientation:landscape){
+  #arcade{display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr) auto;column-gap:1rem;padding-left:max(.6rem,env(safe-area-inset-left));padding-right:max(1.2rem,env(safe-area-inset-right))}
+  .stage{height:100%}
+  #tPad{width:min(38vh,20vw,190px)}
+  .help.touch{grid-column:1/-1}
+}
 </style>
 </head>
 <body>
@@ -34,8 +53,9 @@ body{background:var(--frost);color:var(--ink);font:1rem/1.4 "Avenir Next","Nunit
 <div id="arcade" role="application" aria-label="Swim or Sink" hidden>
   <div class="abar"><strong class="who"></strong><button id="aQuit">Quit</button></div>
   <div class="stage"><canvas id="aCv" width="464" height="448"></canvas><canvas id="aHi" aria-hidden="true"></canvas><div class="over" hidden><h2 id="aMsg"></h2><p class="num" id="aFinal"></p><div class="acts"><button id="aSave">Restart</button><button id="aAgain">Play again</button></div></div></div>
+  <div id="tPad" role="img" aria-label="Touchpad: slide your thumb on it to swim"><svg viewBox="0 0 100 100" fill="#1f5c3a"><path d="M50 7l7 9H43zM50 93l7-9H43zM7 50l9-7v14zM93 50l-9-7v14z"/></svg><i></i></div>
   <p class="help keys">Swim with the arrow keys, a controller, or by dragging on the pond. Press M to mute.</p>
-  <p class="help touch">Touch and drag on the pond to swim.</p>
+  <p class="help touch">Slide your thumb on the round touchpad to swim.</p>
 </div>
 <script>
 let ac=null; /* shared sound */
@@ -169,6 +189,7 @@ const SOS=(()=>{
     g.time+=dt;if(g.time>=g.ends)round(g.round+1);if(g.snap<1){g.snap=Math.min(1,g.snap+dt/.28);g.r=g.from+(g.to-g.from)*(1-(1-g.snap)**3)}if(g.time>=g.next){g.next+=EVERY;arrive()}
     let ix=0,iy=0;for(const k of keys){ix+=DIR[k][0];iy+=DIR[k][1]}
     if(!ix&&!iy&&(pad.x||pad.y)){ix=pad.x;iy=pad.y}
+    if(!ix&&!iy&&(stick.x||stick.y)){ix=stick.x;iy=stick.y}
     if(aim&&!ix&&!iy){const dx=aim.x-g.x,dy=aim.y-g.y;if(Math.hypot(dx,dy)>5){ix=dx;iy=dy}}
     const m=Math.hypot(ix,iy);if(m){ix/=m;iy/=m}
     const top=62,ease=Math.min(1,dt*(m?7:3.2));g.vx+=(ix*top-g.vx)*ease;g.vy+=(iy*top-g.vy)*ease;
@@ -360,14 +381,15 @@ const SOS=(()=>{
   function how(){
     plate(32,160,208);text("HOW TO PLAY",CX,36,19,"#1f5c3a");
     const box=y=>{x.save();x.beginPath();x.rect(20,y,46,26);x.clip();x.fillStyle="#5aa9d6";x.fillRect(20,y,46,26)},say=(t,y)=>[...t].length&&text(t,72+t.length*3.3,y,11,"#23324a");
-    const turn=Math.floor(g.clock*2)%4;[[38,63],[29,72],[38,72],[47,72]].forEach(([kx,ky],k)=>{x.fillStyle="#23324a";x.fillRect(kx,ky,9,9);x.fillStyle=k===turn?"#f0b93a":"#fff";x.fillRect(kx+1,ky+1,7,7);x.fillStyle="#23324a";
+    if(thumb())sharp(()=>{const c=y2,a=g.clock*2.2;c.beginPath();c.arc(43,73,11,0,7);c.fillStyle="#fff";c.fill();c.lineWidth=1.4;c.strokeStyle="#1f5c3a";c.stroke();c.beginPath();c.arc(43+Math.cos(a)*5.5,73+Math.sin(a)*5.5,4.2,0,7);c.fillStyle="#d3203a";c.fill()});
+    else{const turn=Math.floor(g.clock*2)%4;[[38,63],[29,72],[38,72],[47,72]].forEach(([kx,ky],k)=>{x.fillStyle="#23324a";x.fillRect(kx,ky,9,9);x.fillStyle=k===turn?"#f0b93a":"#fff";x.fillRect(kx+1,ky+1,7,7);x.fillStyle="#23324a";
       if(k===0){x.fillRect(kx+4,ky+3,1,1);x.fillRect(kx+3,ky+4,3,1);x.fillRect(kx+2,ky+5,5,1)}if(k===2){x.fillRect(kx+2,ky+3,5,1);x.fillRect(kx+3,ky+4,3,1);x.fillRect(kx+4,ky+5,1,1)}
-      if(k===1){x.fillRect(kx+3,ky+4,1,1);x.fillRect(kx+4,ky+3,1,3);x.fillRect(kx+5,ky+2,1,5)}if(k===3){x.fillRect(kx+5,ky+4,1,1);x.fillRect(kx+4,ky+3,1,3);x.fillRect(kx+3,ky+2,1,5)}});
-    say(pad.on?"Left stick to swim":"Arrow keys to swim",66);
+      if(k===1){x.fillRect(kx+3,ky+4,1,1);x.fillRect(kx+4,ky+3,1,3);x.fillRect(kx+5,ky+2,1,5)}if(k===3){x.fillRect(kx+5,ky+4,1,1);x.fillRect(kx+4,ky+3,1,3);x.fillRect(kx+3,ky+2,1,5)}})}
+    say(pad.on?"Left stick to swim":thumb()?"Touchpad to swim":"Arrow keys to swim",66);
     box(89);swan(ME,43,107,1,Math.min(1,(g.clock*.45)%1.35));x.restore();say("Stop and you sink",96);
     box(120);const hot=Math.floor(g.clock*4)%2===0;swan(hot?MEX:ME,34,139,1);swan(hot?SWX:SW,52,139,-1);x.restore();say("One bonk, you're out",127);
     text("Last as long as you can",CX,150,11,"#23324a");
-    if(Math.floor(g.clock*2.5)%5<4)text(pad.on?"A TO SWIM":"SPACE TO SWIM",CX,167,17,"#d3203a");
+    if(Math.floor(g.clock*2.5)%5<4)text(pad.on?"A TO SWIM":thumb()?"TAP TO SWIM":"SPACE TO SWIM",CX,167,17,"#d3203a");
   }
   /* the timer and button labels use real fonts, on a full-resolution layer over the pixel picture */
   const hi=el("#aHi"),y2=hi.getContext("2d");
@@ -400,6 +422,8 @@ const SOS=(()=>{
     if(g.state==="how")how();
   }
   /* game controllers: left stick or d-pad to swim, A or Menu to choose, X to mute, bumpers for volume, View to quit */
+  /* the round touchpad on phones. Only the shared page (tools/build_standalone.py) has one, as #tPad */
+  const stick={x:0,y:0},thumb=()=>!pad.on&&!!el("#tPad")&&matchMedia("(pointer:coarse)").matches;
   const pad={x:0,y:0,on:false,was:{}};
   const choose=()=>{el(document.activeElement===el("#aSave")?"#aAgain":"#aSave").focus({preventScroll:true});tone(660,660,.05)};
   function pads(first){
@@ -438,13 +462,23 @@ const SOS=(()=>{
   for(const t of ["pointerup","pointercancel"])cv.addEventListener(t,()=>aim=null);
   el("#aQuit").onclick=close;el("#aAgain").onclick=()=>{start(true);tone(392,784,.15);el("#aQuit").blur();document.activeElement.blur()};
   el("#aSave").onclick=()=>{if(!onSave){start();document.activeElement.blur();return}const n=g.score,f=onSave;close();if(f)f(n)};
-  return{open(who,save){back=document.activeElement;if(back)back.blur();onSave=save||null;el(".who").textContent=save?who+"'s turn":"Practice";el("#arcade").hidden=false;document.body.style.overflow="hidden";pad.was={};pads(true);fit();start();cancelAnimationFrame(raf);last=performance.now();raf=requestAnimationFrame(loop)},get g(){return g},step,draw,keys,music,pad,LYR,get vol(){return[vol,mute]},get master(){return master},stop(){cancelAnimationFrame(raf)}};
+  return{open(who,save){back=document.activeElement;if(back)back.blur();onSave=save||null;el(".who").textContent=save?who+"'s turn":"Practice";el("#arcade").hidden=false;document.body.style.overflow="hidden";pad.was={};pads(true);fit();start();cancelAnimationFrame(raf);last=performance.now();raf=requestAnimationFrame(loop)},get g(){return g},step,draw,keys,music,pad,stick,go,LYR,get vol(){return[vol,mute]},get master(){return master},stop(){cancelAnimationFrame(raf)}};
 })();
 /* browsers hold sound back until the first key press, click or tap, so the opening screen waits for one and starts with its music */
 const gate=document.querySelector("#gate");
 function begin(){if(!gate.isConnected)return;gate.remove();removeEventListener("keydown",anyKey);SOS.open("Practice")}
 function anyKey(e){if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||["Escape","Tab","Shift","Control","Alt","Meta","CapsLock"].includes(e.key))return;e.preventDefault();begin()}
 gate.addEventListener("click",begin);addEventListener("keydown",anyKey);
+/* the round touchpad steers the swan. On the how-to-play card, touching it starts the swim */
+const tPad=document.querySelector("#tPad"),knob=tPad.querySelector("i");let finger=null;
+function steer(e){const b=tPad.getBoundingClientRect(),r=b.width/2;let dx=(e.clientX-b.left-r)/r,dy=(e.clientY-b.top-r)/r;const d=Math.hypot(dx,dy);
+  SOS.stick.x=d>.16?dx/d:0;SOS.stick.y=d>.16?dy/d:0;const k=Math.min(1,.52/(d||1));knob.style.transform=`translate(${dx*k*r}px,${dy*k*r}px)`}
+function lift(e){if(e&&e.pointerId!==finger)return;finger=null;SOS.stick.x=SOS.stick.y=0;knob.style.transform=""}
+tPad.addEventListener("pointerdown",e=>{e.preventDefault();if(finger!==null)return;finger=e.pointerId;try{tPad.setPointerCapture(finger)}catch(q){}if(SOS.g.state==="how")SOS.go();steer(e)});
+tPad.addEventListener("pointermove",e=>{if(e.pointerId===finger)steer(e)});
+for(const t of["pointerup","pointercancel","lostpointercapture"])tPad.addEventListener(t,lift);
+addEventListener("blur",()=>lift());
+(function see(){tPad.classList.toggle("on",!!SOS.g&&["how","play","over"].includes(SOS.g.state));requestAnimationFrame(see)})();
 /* wake the sound again if the browser pauses it later */
 for(const t of["pointerdown","pointerup","keydown"])addEventListener(t,()=>{if(ac&&ac.state==="suspended")ac.resume()},true);
 </script>
